@@ -12,6 +12,9 @@ import { ListView, ListViewItem } from "../listview";
 import { CloudflareIcon } from "../resource-card/icon";
 import SchemaCreateDialog from "./schema-editor/schema-create";
 
+const autoExpandThreshold = 3;
+const schemaType = "schema";
+
 interface SchemaListProps {
   search: string;
 }
@@ -160,12 +163,14 @@ export default function SchemaList({ search }: Readonly<SchemaListProps>) {
   const { refresh, schema, currentSchemaName } = useSchema();
   const [editSchema, setEditSchema] = useState<string | null>(null);
 
-  const [collapsed, setCollapsed] = useState(() => {
+  const [searchExpansion, setSearchExpansion] = useState<Set<string>>();
+  const [expanded, setExpanded] = useState(() => {
     return new Set<string>();
   });
 
   useEffect(() => {
     setSelected("");
+    setSearchExpansion(undefined);
   }, [setSelected, search]);
 
   const exportFormats = useMemo(() => {
@@ -266,7 +271,7 @@ export default function SchemaList({ search }: Readonly<SchemaListProps>) {
         );
 
         return {
-          data: { type: "schema", schemaName: s },
+          data: { type: schemaType, schemaName: s },
           icon: LucideDatabase,
           name: s,
           iconBadgeColor: s === currentSchemaName ? "bg-green-600" : undefined,
@@ -296,6 +301,23 @@ export default function SchemaList({ search }: Readonly<SchemaListProps>) {
     [search]
   );
 
+  const autoExpand = search.length >= autoExpandThreshold;
+  const expandedKeys = useMemo(() => {
+    if (!autoExpand) return expanded;
+    if (searchExpansion) return searchExpansion;
+
+    const keys = new Set(expanded);
+    for (const item of listViewItems) {
+      if (
+        item.data.type === schemaType &&
+        item.children?.some(filterCallback)
+      ) {
+        keys.add(item.key);
+      }
+    }
+    return keys;
+  }, [autoExpand, expanded, searchExpansion, listViewItems, filterCallback]);
+
   return (
     <>
       {editSchema && (
@@ -309,8 +331,8 @@ export default function SchemaList({ search }: Readonly<SchemaListProps>) {
         filter={filterCallback}
         highlight={search}
         items={listViewItems}
-        collapsedKeys={collapsed}
-        onCollapsedChange={setCollapsed}
+        collapsedKeys={expandedKeys}
+        onCollapsedChange={autoExpand ? setSearchExpansion : setExpanded}
         onContextMenu={(item) => prepareContextMenu(item?.data)}
         selectedKey={selected}
         onSelectChange={setSelected}
@@ -326,7 +348,7 @@ export default function SchemaList({ search }: Readonly<SchemaListProps>) {
               name: item.name ?? "",
               tableName: item.data.tableName ?? "",
             });
-          } else if (item.data.type === "schema") {
+          } else if (item.data.type === schemaType) {
             if (databaseDriver.getFlags().supportUseStatement) {
               const dialect = databaseDriver.getFlags().dialect;
               const switch_keyword =
