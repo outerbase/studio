@@ -58,7 +58,7 @@ function mapDoc(
 export default function SavedDocTab() {
   const { docDriver } = useStudioContext();
   const [selected, setSelected] = useState<string>();
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>();
 
   const [namespaceCreating, setNamespaceCreating] = useState(false);
   const [namespaceToRename, setNamespaceToRename] =
@@ -73,7 +73,16 @@ export default function SavedDocTab() {
     if (docDriver) {
       docDriver
         .getDocs()
-        .then((r) => setDocList(mapDoc(r)))
+        .then((groups) => {
+          const folders = mapDoc(groups);
+          setDocList(folders);
+          if (folders.length > 0) {
+            setExpanded(
+              (current) =>
+                current ?? new Set(folders.map((folder) => folder.key))
+            );
+          }
+        })
         .catch(console.error);
     }
   }, [docDriver]);
@@ -191,8 +200,8 @@ export default function SavedDocTab() {
           items={docList}
           selectedKey={selected}
           onSelectChange={setSelected}
-          collapsedKeys={collapsed}
-          onCollapsedChange={setCollapsed}
+          collapsedKeys={expanded}
+          onCollapsedChange={setExpanded}
           onDoubleClick={(item: ListViewItem<SavedDocListData>) => {
             if (item.data.type === "doc") {
               scc.tabs.openBuiltinQuery({
